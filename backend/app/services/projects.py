@@ -18,6 +18,7 @@ from app.services.workspaces import (
     create_project_workspace,
     get_project_workspace,
     list_workspace_files,
+    read_workspace_file,
 )
 
 
@@ -143,3 +144,19 @@ def delete_project(project_id: UUID) -> None:
 def get_project_files(project_id: UUID, relative_path: str = ".") -> dict:
     project = get_project(project_id)
     return list_workspace_files(project, relative_path=relative_path)
+
+
+def get_project_file_content(
+    project_id: UUID,
+    relative_path: str,
+    *,
+    start_line: int = 1,
+    max_lines: int = 200,
+) -> dict:
+    project = get_project(project_id)
+    return read_workspace_file(
+        project,
+        relative_path,
+        start_line=start_line,
+        max_lines=max_lines,
+    )

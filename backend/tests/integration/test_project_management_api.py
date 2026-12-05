@@ -71,11 +71,32 @@ def test_project_crud_workspace_isolation_and_path_security(
         ]
         assert second_files.json()["entries"] == []
 
+        file_content = client.get(
+            f"/projects/{first_id}/files/content",
+            params={"path": "notes.txt"},
+        )
+        assert file_content.status_code == 200
+        assert file_content.json()["path"] == "notes.txt"
+        assert file_content.json()["content"] == "private to project one"
+        assert file_content.json()["total_lines"] == 1
+
+        missing_file = client.get(
+            f"/projects/{first_id}/files/content",
+            params={"path": "missing.txt"},
+        )
+        assert missing_file.status_code == 404
+
         traversal = client.get(
             f"/projects/{first_id}/files",
             params={"path": "../../outside"},
         )
         assert traversal.status_code == 400
+
+        traversal_read = client.get(
+            f"/projects/{first_id}/files/content",
+            params={"path": "../../outside"},
+        )
+        assert traversal_read.status_code == 400
 
         arbitrary_workspace = client.post(
             "/projects",

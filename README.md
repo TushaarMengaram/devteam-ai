@@ -28,6 +28,7 @@ The default project workspace root is `workspace/generated_projects/` at the rep
 - `PATCH /projects/{project_id}` updates the name and/or description.
 - `DELETE /projects/{project_id}` removes the project and workspace when it has no execution history. Projects with executions return `409` so the history remains intact.
 - `GET /projects/{project_id}/files?path=.` lists files in the assigned workspace or a relative subdirectory.
+- `GET /projects/{project_id}/files/content?path=src/main.py` reads a bounded range from a workspace file (`start_line` and `max_lines` are optional).
 - `POST /projects/{project_id}/tasks` submits a task without accepting a workspace path. Body: `{"user_request":"Add input validation","current_task":"Validate submissions","max_iterations":10}`.
 - `GET /projects/{project_id}/executions` lists project execution history. `offset` and `limit` support pagination.
 - `GET /projects/{project_id}/executions/{execution_id}` retrieves an execution only when it belongs to that project.
@@ -35,3 +36,15 @@ The default project workspace root is `workspace/generated_projects/` at the rep
 Project and execution identifiers are UUIDs. Invalid identifiers return `422`; missing projects and project-scoped executions return `404`. Missing or inaccessible workspaces return `409`. Workspace traversal is rejected.
 
 Interactive API documentation is available at `/docs` while the backend is running.
+
+## Frontend setup
+
+The React, TypeScript, and Vite client lives in `frontend/`. Start the backend first, then run:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Vite proxies `/api` requests to `http://127.0.0.1:8000` during development. Set `VITE_API_BASE_URL` when using another API base URL. Run `npm test` for the frontend component tests and `npm run build` to create the production bundle in `frontend/dist/`.

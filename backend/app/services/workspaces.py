@@ -4,11 +4,15 @@ from uuid import UUID
 
 from app.db.models import Project
 from app.tools.common import WorkspaceSecurityError, resolve_workspace_path
-from app.tools.filesystem import list_files
+from app.tools.filesystem import list_files, read_file
 
 
 class WorkspaceUnavailableError(Exception):
     """The project's assigned workspace cannot be used."""
+
+
+class WorkspaceFileNotFoundError(Exception):
+    """A requested workspace file does not exist."""
 
 
 def get_workspace_root() -> Path:
@@ -54,3 +58,27 @@ def list_workspace_files(project: Project, relative_path: str = ".") -> dict:
             raise WorkspaceSecurityError(result["error"])
         raise WorkspaceUnavailableError(result["error"])
     return result["data"]
+
+
+def read_workspace_file(
+    project: Project,
+    relative_path: str,
+    *,
+    start_line: int = 1,
+    max_lines: int = 200,
+) -> dict:
+    workspace = get_project_workspace(project)
+    result = read_file(
+        str(workspace),
+        relative_path,
+        start_line=start_line,
+        max_lines=max_lines,
+    )
+    if result["success"]:
+        return result["data"]
+    error = result["error"]
+    if "outside the workspace" in error:
+        raise WorkspaceSecurityError(error)
+    if "does not exist" in error:
+        raise WorkspaceFileNotFoundError(error)
+    raise WorkspaceUnavailableError(error)

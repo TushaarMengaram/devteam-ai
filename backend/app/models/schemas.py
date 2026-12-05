@@ -98,6 +98,15 @@ class WorkspaceFilesResponse(BaseModel):
     entries: list[WorkspaceEntry]
 
 
+class WorkspaceFileContentResponse(BaseModel):
+    project_id: UUID
+    path: str
+    start_line: int
+    end_line: int
+    total_lines: int
+    content: str
+
+
 class ExecutionResponse(BaseModel):
     execution_id: UUID
     project_id: UUID

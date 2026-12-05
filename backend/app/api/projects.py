@@ -8,6 +8,7 @@ from app.models.schemas import (
     ExecutionResponse,
     ProjectResponse,
     UpdateProjectRequest,
+    WorkspaceFileContentResponse,
     WorkspaceFilesResponse,
 )
 from app.services.execution_history import (
@@ -21,11 +22,15 @@ from app.services.projects import (
     create_project,
     delete_project,
     get_project,
+    get_project_file_content,
     get_project_files,
     list_projects,
     update_project,
 )
-from app.services.workspaces import WorkspaceUnavailableError
+from app.services.workspaces import (
+    WorkspaceFileNotFoundError,
+    WorkspaceUnavailableError,
+)
 from app.tools.common import WorkspaceSecurityError
 
 
@@ -88,6 +93,34 @@ def list_project_files_endpoint(
             **contents,
         }
     except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except WorkspaceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except WorkspaceSecurityError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{project_id}/files/content",
+    response_model=WorkspaceFileContentResponse,
+)
+def read_project_file_endpoint(
+    project_id: UUID,
+    path: str = Query(min_length=1, max_length=1024),
+    start_line: int = Query(default=1, ge=1),
+    max_lines: int = Query(default=200, ge=1, le=1000),
+):
+    try:
+        contents = get_project_file_content(
+            project_id,
+            path,
+            start_line=start_line,
+            max_lines=max_lines,
+        )
+        return {"project_id": project_id, **contents}
+    except ProjectNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except WorkspaceFileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except WorkspaceUnavailableError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
