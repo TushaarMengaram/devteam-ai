@@ -1,6 +1,8 @@
+from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ToolCallRequest(BaseModel):
@@ -22,18 +24,92 @@ class ToolObservation(BaseModel):
 
 class CreateTaskRequest(BaseModel):
     user_request: str
-    workspace_path: str
     current_task: str | None = None
     max_iterations: int = Field(default=10, ge=1, le=50)
+    model_config = ConfigDict(extra="forbid")
 
 class TaskResponse(BaseModel):
     execution_id: str
-    project_id: str
+    project_id: UUID
     status: str
     iteration_count: int
     last_decision: dict[str, Any] | None = None
     last_observation: dict[str, Any] | None = None
     last_error: str | None = None
+
+
+class CreateProjectRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=5000)
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Project name cannot be blank.")
+        return value
+
+
+class UpdateProjectRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=5000)
+    model_config = ConfigDict(extra="forbid")
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_optional_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("Project name cannot be blank.")
+        return value
+
+    @model_validator(mode="after")
+    def validate_patch_fields(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one project field must be provided.")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("Project name cannot be null.")
+        return self
+
+
+class ProjectResponse(BaseModel):
+    project_id: UUID
+    name: str
+    description: str | None
+    workspace_path: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WorkspaceEntry(BaseModel):
+    name: str
+    type: Literal["file", "directory"]
+
+
+class WorkspaceFilesResponse(BaseModel):
+    project_id: UUID
+    path: str
+    entries: list[WorkspaceEntry]
+
+
+class ExecutionResponse(BaseModel):
+    execution_id: UUID
+    project_id: UUID
+    user_request: str
+    status: str
+    iteration_count: int
+    max_iterations: int
+    last_error: str | None
+    result: dict[str, Any] | None
+    created_at: datetime
+    updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 class RequirementItem(BaseModel):
     id: str

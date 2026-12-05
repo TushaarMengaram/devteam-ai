@@ -5,20 +5,22 @@ import pytest
 
 from app.db.database import SessionLocal
 from app.db.models import Execution
-from app.models.schemas import CreateTaskRequest
+from app.models.schemas import CreateProjectRequest, CreateTaskRequest
+from app.services.projects import create_project, delete_project
 from app.services.workflow_service import execute_developer_task
 
 
-def test_workflow_execution_is_persisted():
+def test_workflow_execution_is_persisted(project_workspace_root):
+    project = create_project(CreateProjectRequest(name="Workflow persistence test"))
     request = CreateTaskRequest(
         user_request="Fix the calculator.",
-        workspace_path="tests/fixtures/developer_project",
         current_task="Fix add function",
         max_iterations=10,
     )
 
     fake_result = {
         "status": "completed",
+        "workspace_path": "/private/host/workspace",
         "iteration_count": 4,
         "last_decision": {
             "action": "complete",
@@ -27,6 +29,9 @@ def test_workflow_execution_is_persisted():
         },
         "last_observation": None,
         "last_error": None,
+        "tool_calls": [
+            {"arguments": {"workspace_path": "/private/host/workspace"}}
+        ],
     }
 
     with patch("app.services.workflow_service.build_workflow") as mock_build:
@@ -34,13 +39,14 @@ def test_workflow_execution_is_persisted():
         mock_workflow.invoke.return_value = fake_result
 
         result = execute_developer_task(
-            project_id="test-project",
+            project_id=project.project_id,
             request=request,
         )
 
     execution_id = result["execution_id"]
 
     db = SessionLocal()
+    execution = None
 
     try:
         execution = (
@@ -49,26 +55,40 @@ def test_workflow_execution_is_persisted():
             .one()
         )
 
-        assert execution.project_id == "test-project"
+        assert execution.project_id == project.project_id
         assert execution.user_request == "Fix the calculator."
-        assert execution.workspace_path == "tests/fixtures/developer_project"
+        assert execution.workspace_path == str(
+            project_workspace_root / str(project.project_id)
+        )
         assert execution.status == "completed"
         assert execution.iteration_count == 4
         assert execution.max_iterations == 10
         assert execution.last_error is None
+        assert execution.result["last_decision"]["action"] == "complete"
+        assert execution.result["workspace_path"] == project.workspace_path
+        assert (
+            execution.result["tool_calls"][0]["arguments"]["workspace_path"]
+            == project.workspace_path
+        )
 
     finally:
-        db.delete(execution)
-        db.commit()
-        db.close()
+        try:
+            if execution is not None:
+                db.delete(execution)
+                db.commit()
+        finally:
+            db.close()
+        delete_project(project.project_id)
 
 
-def test_workflow_error_is_rolled_back_and_persisted():
-    project_id = f"test-failed-{uuid4()}"
+def test_workflow_error_is_rolled_back_and_persisted(project_workspace_root):
+    project = create_project(
+        CreateProjectRequest(name=f"Workflow failure {uuid4()}")
+    )
+    project_id = project.project_id
     error_message = "Simulated workflow failure."
     request = CreateTaskRequest(
         user_request="Exercise workflow failure persistence.",
-        workspace_path="tests/fixtures/developer_project",
         current_task="Exercise rollback handling",
         max_iterations=2,
     )
@@ -93,3 +113,4 @@ def test_workflow_error_is_rolled_back_and_persisted():
                 db.commit()
         finally:
             db.close()
+        delete_project(project_id)

@@ -1,39 +1,42 @@
-# Workflow stabilization
+# Backend milestone status
 
-## Completed in this milestone
+## Workflow stabilization
 
-- Fixed the full workflow test setup. It now supplies successful structured test output to the QA agent instead of launching pytest in a workspace directory that does not exist.
-- Passed reviewer feedback to the Developer Agent alongside the latest tool observation and QA result.
-- Counted review cycles and terminate after the configured iteration limit when the Reviewer continues to request changes.
-- Report a missing command workspace directly, rather than misreporting it as a missing executable.
-- Added a workflow check that exercises QA feedback, Reviewer feedback, and final approval through shared state.
+The PM → Architect → Developer → QA → Reviewer graph shares structured state, routes QA and review feedback back to Developer, and bounds retry cycles. Reviewer decisions and execution results are persisted. Workspace tool paths remain restricted to the assigned project workspace.
+
+## Project and workspace management
+
+Projects use UUIDs and persist their name, description, relative workspace assignment, status, and timestamps. Creating a project creates a dedicated directory under the server-managed `workspace/generated_projects/` root. Clients cannot supply a workspace path. Workspace file listing delegates to the existing `list_files` tool; resolved paths are checked against the assigned project directory.
+
+The API supports project creation, listing, retrieval, metadata updates, safe deletion, workspace file listing, project-scoped task submission, and project-scoped execution history. A project with execution history cannot be deleted, preserving its audit trail. Execution details include status, iteration count, timestamps, errors, and persisted workflow results. Stored result paths are normalized to the project-relative workspace identifier.
+
+### Endpoints
+
+- `POST /projects`
+- `GET /projects`
+- `GET /projects/{project_id}`
+- `PATCH /projects/{project_id}`
+- `DELETE /projects/{project_id}`
+- `GET /projects/{project_id}/files?path=.`
+- `POST /projects/{project_id}/tasks`
+- `GET /projects/{project_id}/executions`
+- `GET /projects/{project_id}/executions/{execution_id}`
+
+## Database changes
+
+Alembic revision `a71c9e2f4d31` adds the projects table, converts execution ownership to a UUID foreign key, and adds JSON execution results. Existing execution records are retained and associated with imported projects; imported projects with no verifiable workspace are marked `workspace_missing`.
+
+The development database URL and PostgreSQL password are configured through the ignored local `.env`; `.env.example` contains placeholders only.
 
 ## Verification
 
-The focused graph and routing checks pass. A full suite run reached the workflow service test after 62 tests had passed, then stalled while the service initialized its PostgreSQL-backed execution record. Run database integration tests with PostgreSQL available and configured before treating the full suite as verified.
+- `uv run alembic upgrade head`: passed.
+- `uv run alembic current`: `a71c9e2f4d31 (head)`.
+- `uv run alembic check`: no new upgrade operations detected.
+- Integration tests: **13 passed**.
+- Complete backend test suite: **84 passed**.
+- Coverage includes project CRUD, workspace creation and isolation, traversal rejection, invalid IDs, missing workspaces, task execution against the assigned workspace, execution-history ownership, result persistence, and workflow failure rollback/error persistence.
 
-## Remaining backend work
+## Git baseline
 
-The review loop is now bounded independently by `max_iterations`; a later milestone should unify the overall workflow iteration budget and persist structured transition and agent activity history. Project management, frontend, approval checkpoints, retrieval, and observability remain unimplemented milestones.
-
-## PostgreSQL verification (2026-12-06)
-
-### Diagnosis and fixes
-
-- Initial database checks were blocked by the command sandbox. With local database access enabled, the PostgreSQL 18.6 service on port 5432 was reachable and the requested migration command succeeded.
-- The first database-backed run exposed a real success-path bug: `execute_developer_task()` referenced `Execution` after its import had been removed. The service now updates the ORM record returned by `create_execution()` directly, avoiding the redundant lookup.
-- Failure handling rolls back before attempting to persist a failed execution and preserves the original exception if that persistence also fails.
-- Added a real-PostgreSQL integration case that triggers a workflow exception and verifies the execution is persisted as failed with the original error.
-- `DATABASE_URL` is configurable; the default uses IPv4 loopback. `DATABASE_CONNECT_TIMEOUT` is configurable and defaults to five seconds.
-- Repository test cleanup now closes the session even if setup fails before returning an execution record.
-
-### Verification results
-
-- `uv run alembic upgrade head`: passed against PostgreSQL 18.6. `alembic current` reports revision `dec0fa0bcf0b`.
-- PostgreSQL integration tests: **4 passed** in 4.44 seconds, covering connectivity, repository create/update, successful workflow persistence, and failure rollback/error persistence.
-- Complete backend suite: **78 passed** in 16.05 seconds.
-- No database-backed test was skipped, mocked, or weakened. The failure-path test uses the real database and stubs only the workflow invocation to trigger a deterministic exception.
-
-### Git setup
-
-Initialized an empty Git repository. `.gitignore` now excludes local environment files (while allowing `.env.example`), virtual environments, caches, build output, generated projects, logs, and local database files. No files were staged or committed.
+Initial repository baseline: `b2ed3a8` (`Initial DevTeam AI backend baseline`). The initial commit excludes `.env`, virtual environments, caches, generated projects, and local database files. Project/workspace milestone changes are not committed yet.

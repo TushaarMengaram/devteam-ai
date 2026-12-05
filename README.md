@@ -1,0 +1,37 @@
+# DevTeam AI
+
+DevTeam AI is an agentic software development platform. The backend is built with FastAPI, LangGraph, SQLAlchemy, PostgreSQL, and controlled workspace tools.
+
+## Backend setup
+
+1. Copy `.env.example` to `.env`. Set `POSTGRES_PASSWORD`, and set the matching password in `DATABASE_URL`. Set `OPENAI_API_KEY` to use the live agents.
+2. Start PostgreSQL with `docker compose up -d postgres`.
+3. From `backend/`, install the locked dependencies and apply migrations:
+
+   ```powershell
+   uv sync
+   uv run alembic upgrade head
+   ```
+
+4. Start the API from `backend/`:
+
+   ```powershell
+   uv run uvicorn app.main:app --reload
+   ```
+
+The default project workspace root is `workspace/generated_projects/` at the repository root. Set `PROJECT_WORKSPACE_ROOT` to use another server-managed root. Clients cannot choose workspace paths.
+
+## Project and execution API
+
+- `POST /projects` creates a project and its isolated workspace. Body: `{"name":"My project","description":"Optional description"}`.
+- `GET /projects` and `GET /projects/{project_id}` list or retrieve project metadata.
+- `PATCH /projects/{project_id}` updates the name and/or description.
+- `DELETE /projects/{project_id}` removes the project and workspace when it has no execution history. Projects with executions return `409` so the history remains intact.
+- `GET /projects/{project_id}/files?path=.` lists files in the assigned workspace or a relative subdirectory.
+- `POST /projects/{project_id}/tasks` submits a task without accepting a workspace path. Body: `{"user_request":"Add input validation","current_task":"Validate submissions","max_iterations":10}`.
+- `GET /projects/{project_id}/executions` lists project execution history. `offset` and `limit` support pagination.
+- `GET /projects/{project_id}/executions/{execution_id}` retrieves an execution only when it belongs to that project.
+
+Project and execution identifiers are UUIDs. Invalid identifiers return `422`; missing projects and project-scoped executions return `404`. Missing or inaccessible workspaces return `409`. Workspace traversal is rejected.
+
+Interactive API documentation is available at `/docs` while the backend is running.
