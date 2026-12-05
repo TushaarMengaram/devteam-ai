@@ -1,0 +1,32 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python environments, bytecode, and test/lint caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# JavaScript dependencies and build output
+node_modules/
+dist/
+build/
+
+# Logs and generated projects
+*.log
+workspace/generated_projects/
+
+# Local databases and database volumes
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+postgres_data/
