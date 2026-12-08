@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID, uuid4
 from typing import Any
 
@@ -8,10 +9,14 @@ from app.db.repositories.executions import (
 )
 from app.db.repositories.projects import get_project as get_project_record
 from app.graph.workflow import build_workflow
+from app.llm.errors import classify_provider_error
 from app.models.schemas import CreateTaskRequest
 from app.models.enums import WorkflowStatus
 from app.services.projects import ProjectNotFoundError
 from app.services.workspaces import get_project_workspace
+
+
+logger = logging.getLogger(__name__)
 
 
 def _sanitize_result(value: Any, workspace_id: str) -> Any:
@@ -84,22 +89,42 @@ def execute_developer_task(
         return result
 
     except Exception as exc:
-        if execution is not None:
-            try:
-                db.rollback()
-                update_execution(
-                    db,
-                    execution=execution,
-                    status="failed",
-                    iteration_count=execution.iteration_count,
-                    last_error=str(exc),
-                )
-            except Exception:
-                # Preserve the workflow/database error that triggered this
-                # handler if failure status itself cannot be persisted.
-                db.rollback()
+        if execution is None:
+            raise
 
-        raise
+        task_error = classify_provider_error(exc, execution_id=str(execution_id))
+        logger.error(
+            "Workflow execution %s failed (%s).",
+            execution_id,
+            type(exc).__name__,
+            exc_info=(type(exc), None, exc.__traceback__),
+        )
+        try:
+            db.rollback()
+            update_execution(
+                db,
+                execution=execution,
+                status="failed",
+                iteration_count=execution.iteration_count,
+                last_error=task_error.public_message,
+                result={
+                    "failure": {
+                        "error_type": type(exc).__name__,
+                        "message": task_error.public_message,
+                    }
+                },
+            )
+        except Exception as persistence_error:
+            logger.error(
+                "Could not persist failure for execution %s (%s).",
+                execution_id,
+                type(persistence_error).__name__,
+            )
+            db.rollback()
+
+        if task_error is exc:
+            raise
+        raise task_error from exc
 
     finally:
         db.close()

@@ -3,6 +3,7 @@ from pathlib import Path
 from uuid import UUID
 
 from app.db.models import Project
+from app.llm.config import settings
 from app.tools.common import WorkspaceSecurityError, resolve_workspace_path
 from app.tools.filesystem import list_files, read_file
 
@@ -16,7 +17,7 @@ class WorkspaceFileNotFoundError(Exception):
 
 
 def get_workspace_root() -> Path:
-    configured_root = os.getenv("PROJECT_WORKSPACE_ROOT")
+    configured_root = os.getenv("PROJECT_WORKSPACE_ROOT") or settings.project_workspace_root
     if configured_root:
         return Path(configured_root).expanduser().resolve()
     repository_root = Path(__file__).resolve().parents[3]

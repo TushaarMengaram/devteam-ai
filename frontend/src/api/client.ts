@@ -10,11 +10,13 @@ import type {
 
 export class ApiError extends Error {
   status: number;
+  executionId?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, executionId?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.executionId = executionId;
   }
 }
 
@@ -47,7 +49,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Keep the status-based message when the server returned no JSON body.
     }
-    throw new ApiError(message, response.status);
+    throw new ApiError(message, response.status, response.headers.get("X-Execution-ID") ?? undefined);
   }
 
   if (response.status === 204) return undefined as T;

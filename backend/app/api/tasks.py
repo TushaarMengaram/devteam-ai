@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from uuid import UUID
 
 from app.models.schemas import CreateTaskRequest, TaskResponse
+from app.llm.errors import WorkflowTaskError
 from app.services.workflow_service import execute_developer_task
 from app.services.projects import ProjectNotFoundError
 from app.services.workspaces import WorkspaceUnavailableError
@@ -30,6 +31,17 @@ def execute_task(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except WorkspaceSecurityError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except WorkflowTaskError as exc:
+        headers = (
+            {"X-Execution-ID": exc.execution_id}
+            if exc.execution_id
+            else None
+        )
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.public_message,
+            headers=headers,
+        ) from exc
 
     return TaskResponse(
         execution_id=result["execution_id"],

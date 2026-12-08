@@ -208,10 +208,10 @@ def qa_node(state: AgentState) -> AgentState:
 
         return state
 
-    except Exception as exc:
-        state["status"] = "failed"
-        state["last_error"] = str(exc)
-        return state
+    except Exception:
+        # Let provider and unexpected failures reach the workflow service so
+        # they are classified, logged, and persisted consistently.
+        raise
 
 def reviewer_node(state: AgentState) -> AgentState:
     try:
@@ -243,7 +243,7 @@ def reviewer_node(state: AgentState) -> AgentState:
 
         return state
 
-    except Exception as exc:
-        state["status"] = "failed"
-        state["last_error"] = str(exc)
-        return state
+    except Exception:
+        # Do not turn a failed reviewer/provider request into an ordinary
+        # workflow decision. The service persists it as a failed execution.
+        raise

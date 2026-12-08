@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { App } from "@/App";
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import type { Execution, Project } from "@/types";
 
 vi.mock("@/api/client", async () => {
@@ -110,8 +110,8 @@ describe("DevTeam AI routes and screens", () => {
     renderApp("/projects");
 
     await user.click(await screen.findByRole("button", { name: /new project/i }));
-    await user.type(screen.getByLabelText("Project name"), "Orbit Console");
-    await user.type(screen.getByLabelText(/description/i), "Internal tools for the support team.");
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Orbit Console" } });
+    fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "Internal tools for the support team." } });
     await user.click(screen.getAllByRole("button", { name: "Create project" }).at(-1)!);
 
     await waitFor(() => expect(api.createProject).toHaveBeenCalled());
@@ -133,8 +133,8 @@ describe("DevTeam AI routes and screens", () => {
     });
     renderApp(`/projects/${project.project_id}`);
 
-    await user.type(await screen.findByLabelText("Development brief"), "Add keyboard ticket creation.");
-    await user.type(screen.getByLabelText(/Focus/), "Add shortcut mapping");
+    fireEvent.change(await screen.findByLabelText("Development brief"), { target: { value: "Add keyboard ticket creation." } });
+    fireEvent.change(screen.getByLabelText(/Focus/), { target: { value: "Add shortcut mapping" } });
     await user.click(screen.getByRole("button", { name: /run with devteam/i }));
 
     await waitFor(() => expect(api.createTask).toHaveBeenCalledWith(project.project_id, {
@@ -146,6 +146,26 @@ describe("DevTeam AI routes and screens", () => {
     expect(screen.getByText("Implementation approved.")).toBeInTheDocument();
     expect(screen.getAllByText("All 8 tests passed.")).toHaveLength(2);
     expect(screen.getByText("src/shortcuts.ts")).toBeInTheDocument();
+  });
+
+  it("shows actionable task errors and links to the persisted failed execution", async () => {
+    const user = userEvent.setup();
+    const failedExecution = { ...execution, status: "failed", last_error: "OpenAI rejected the configured API key." };
+    vi.mocked(api.createTask).mockRejectedValue(new ApiError(
+      "OpenAI rejected the configured API key. Verify API project access.",
+      502,
+      execution.execution_id,
+    ));
+    vi.mocked(api.getExecution).mockResolvedValue(failedExecution);
+    renderApp(`/projects/${project.project_id}`);
+
+    fireEvent.change(await screen.findByLabelText("Development brief"), { target: { value: "Add task handling." } });
+    await user.click(screen.getByRole("button", { name: /run with devteam/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Verify API project access");
+    await user.click(screen.getByRole("link", { name: "View persisted execution" }));
+
+    expect(await screen.findByText("OpenAI rejected the configured API key.")).toBeInTheDocument();
+    expect(screen.getAllByText("failed", { exact: true }).length).toBeGreaterThan(0);
   });
 
   it("browses workspace files and displays bounded file contents", async () => {

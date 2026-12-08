@@ -5,7 +5,7 @@ def test_default_settings():
     settings = Settings()
 
     assert settings.model_provider == "openai"
-    assert settings.model_name == "gpt-5.6-mini"
+    assert settings.model_name == "gpt-6.1-terra"
 
 def test_custom_settings():
     settings = Settings(
