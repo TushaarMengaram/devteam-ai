@@ -1,4 +1,8 @@
-from app.graph.routing import route_after_developer, route_after_reviewer
+from app.graph.routing import (
+    route_after_developer,
+    route_after_qa,
+    route_after_reviewer,
+)
 
 
 def test_route_complete():
@@ -63,3 +67,13 @@ def test_route_after_reviewer_terminates_at_retry_limit():
     }
 
     assert route_after_reviewer(state) == "terminate"
+
+
+def test_qa_cannot_route_to_reviewer_when_executed_tests_failed():
+    state = {
+        "status": "running",
+        "qa_result": {"status": "passed"},
+        "test_results": {"status": "failed", "return_code": 1},
+    }
+
+    assert route_after_qa(state) == "developer"

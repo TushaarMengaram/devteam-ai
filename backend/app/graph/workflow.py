@@ -3,6 +3,7 @@ from langgraph.graph import END, START, StateGraph
 from app.graph.nodes import (
     architect_node,
     developer_node,
+    focused_developer_node,
     product_manager_node,
     qa_node,
     reviewer_node,
@@ -13,6 +14,7 @@ from app.graph.routing import (
     route_after_developer,
     route_after_qa,
     route_after_reviewer,
+    route_after_tool,
 )
 
 from app.graph.state import AgentState
@@ -23,7 +25,7 @@ def build_developer_workflow():
 
     graph = StateGraph(AgentState)
 
-    graph.add_node("developer", developer_node)
+    graph.add_node("developer", focused_developer_node)
     graph.add_node("tool", tool_node)
 
     graph.add_edge(START, "developer")
@@ -33,13 +35,22 @@ def build_developer_workflow():
         route_after_developer,
         {
             "tool": "tool",
+            "continue": "developer",
             "complete": END,
             "fail": END,
             "terminate": END,
         },
     )
 
-    graph.add_edge("tool", "developer")
+    graph.add_conditional_edges(
+        "tool",
+        route_after_tool,
+        {
+            "developer": "developer",
+            "fail": END,
+            "terminate": END,
+        },
+    )
 
     return graph.compile()
 
@@ -108,6 +119,7 @@ def build_workflow():
         route_after_developer,
         {
             "tool": "tool",
+            "continue": "developer",
             "complete": "qa",
             "fail": END,
             "terminate": END,
@@ -118,9 +130,14 @@ def build_workflow():
     # Tool -> Developer
     # ---------------------------------------------------------
 
-    graph.add_edge(
+    graph.add_conditional_edges(
         "tool",
-        "developer",
+        route_after_tool,
+        {
+            "developer": "developer",
+            "fail": END,
+            "terminate": END,
+        },
     )
 
     # ---------------------------------------------------------

@@ -157,16 +157,38 @@ def test_qa_failure_routes_back_to_developer_and_then_passes():
             return make_architect_decision()
 
     class FakeDeveloper:
+        calls = 0
+
         def __init__(self, _llm):
             pass
 
         def decide(self, **kwargs):
             developer_calls.append(kwargs)
-
+            pending = [
+                task for task in (kwargs.get("implementation_plan") or [])
+                if task["status"] == "pending"
+            ]
+            if pending:
+                task_id = pending[0]["task_id"]
+                plan = None
+            else:
+                task_id = f"feedback-{FakeDeveloper.calls}"
+                plan = [{
+                    "task_id": task_id,
+                    "description": "Address the latest QA or reviewer feedback.",
+                    "expected_output": "Updated implementation ready for validation.",
+                }]
+            FakeDeveloper.calls += 1
             return DeveloperDecision(
                 action="complete",
                 reasoning="Implementation is ready for QA.",
                 message="Implementation completed.",
+                implementation_plan=plan,
+                task_updates=[{
+                    "task_id": task_id,
+                    "status": "completed",
+                    "observation": "Updated implementation in response to feedback.",
+                }],
             )
 
     class FakeQA:
@@ -219,6 +241,7 @@ def test_qa_failure_routes_back_to_developer_and_then_passes():
         "tool_name": "run_tests",
         "data": {
             "status": "passed",
+            "return_code": 0,
             "total": 3,
             "passed": 3,
             "failed": 0,
@@ -241,7 +264,10 @@ def test_qa_failure_routes_back_to_developer_and_then_passes():
     ):
         result = workflow.invoke(make_state())
 
-    assert result["status"] == "completed"
+    assert result["status"] == "completed", (
+        result.get("last_error"), result.get("last_decision"),
+        result.get("qa_result"), result.get("implementation_plan"),
+    )
     assert result["iteration_count"] == 3
 
     # Developer was called after QA feedback and Reviewer feedback.
@@ -250,12 +276,11 @@ def test_qa_failure_routes_back_to_developer_and_then_passes():
     # The second Developer invocation received QA feedback.
     second_observation = developer_calls[1]["previous_observation"]
 
-    assert "QA result" in second_observation
-    assert "test_create_todo failed" in second_observation
+    assert second_observation["qa_result"]["status"] == "failed"
+    assert "test_create_todo failed" in second_observation["qa_evaluation"]["test_results"]["failures"]
 
     reviewer_observation = developer_calls[2]["previous_observation"]
-    assert "Reviewer feedback" in reviewer_observation
-    assert "Reject blank todo titles" in reviewer_observation
+    assert "Reject blank todo titles" in reviewer_observation["reviewer_feedback"]["message"]
 
     assert FakeQA.calls == 3
     assert FakeReviewer.calls == 2
@@ -301,6 +326,16 @@ def test_qa_failure_stops_at_max_iterations():
                 action="complete",
                 reasoning="Implementation is ready for QA.",
                 message="Implementation completed.",
+                implementation_plan=[{
+                    "task_id": "todo-implementation",
+                    "description": "Implement and validate the todo application.",
+                    "expected_output": "Working todo application.",
+                }],
+                task_updates=[{
+                    "task_id": "todo-implementation",
+                    "status": "completed",
+                    "observation": "Implementation is ready for QA.",
+                }],
             )
 
     class FakeQA:

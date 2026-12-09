@@ -8,6 +8,10 @@ from openai import (
     PermissionDeniedError,
     RateLimitError,
 )
+from httpx import ConnectError, TimeoutException
+from ollama import ResponseError
+
+from app.llm.config import settings
 
 
 class WorkflowTaskError(Exception):
@@ -45,6 +49,10 @@ class ProviderRequestError(WorkflowTaskError):
     status_code = 502
 
 
+class StructuredOutputError(WorkflowTaskError):
+    status_code = 502
+
+
 class WorkflowInternalError(WorkflowTaskError):
     status_code = 500
 
@@ -56,6 +64,25 @@ def classify_provider_error(
     if isinstance(error, WorkflowTaskError):
         error.execution_id = execution_id or error.execution_id
         return error
+
+    if settings.model_provider.strip().lower() == "ollama":
+        if isinstance(error, ResponseError):
+            detail = error.error.lower()
+            if "model" in detail and "not found" in detail:
+                model = settings.ollama_model.strip() or "<configured-model>"
+                return ModelUnavailableError(
+                    f"Ollama model '{model}' is not available locally. Download it with `ollama pull {model}`.",
+                    execution_id=execution_id,
+                )
+            return ProviderRequestError(
+                "Ollama rejected the request. Check that the configured model supports chat completions and structured output.",
+                execution_id=execution_id,
+            )
+        if isinstance(error, (ConnectError, TimeoutException, APIConnectionError)):
+            return ProviderUnavailableError(
+                "Could not connect to Ollama. Start Ollama (`ollama serve`) and verify OLLAMA_BASE_URL, then retry.",
+                execution_id=execution_id,
+            )
 
     if isinstance(error, AuthenticationError):
         return ProviderAuthenticationError(

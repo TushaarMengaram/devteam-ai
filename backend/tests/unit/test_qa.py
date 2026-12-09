@@ -1,5 +1,8 @@
 from unittest.mock import Mock
 
+import pytest
+from pydantic import ValidationError
+
 from app.agents.qa import QAAgent
 from app.models.schemas import QADecision, ExecutionTestResult
 
@@ -92,3 +95,18 @@ def test_qa_reports_failed_tests():
     assert result.test_results.status == "failed"
     assert result.test_results.failed == 2
     assert len(result.test_results.failures) == 2
+
+
+def test_qa_schema_rejects_passing_claim_with_failed_evidence():
+    with pytest.raises(ValidationError, match="requires test_results.status='passed'"):
+        QADecision(
+            action="tests_passed",
+            reasoning="The model claims success.",
+            test_results=ExecutionTestResult(
+                status="failed",
+                total=1,
+                passed=0,
+                failed=1,
+                failures=["test failed"],
+            ),
+        )

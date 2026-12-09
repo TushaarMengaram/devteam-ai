@@ -41,7 +41,7 @@ def test_workflow_execution_is_persisted(project_workspace_root):
 
     with patch("app.services.workflow_service.build_workflow") as mock_build:
         mock_workflow = mock_build.return_value
-        mock_workflow.invoke.return_value = fake_result
+        mock_workflow.stream.return_value = [fake_result]
 
         result = execute_developer_task(
             project_id=project.project_id,
@@ -98,8 +98,21 @@ def test_workflow_error_is_rolled_back_and_persisted(project_workspace_root):
         max_iterations=2,
     )
 
+    def fail_after_partial_progress(*_args, **_kwargs):
+        yield {
+            "status": "running",
+            "iteration_count": 3,
+            "tool_calls": [{"tool_name": "write_file", "executed": True}],
+            "implementation_plan": [
+                {"task_id": "implementation", "status": "completed"},
+                {"task_id": "tests", "status": "pending"},
+            ],
+            "last_observation": {"success": True},
+        }
+        raise RuntimeError(error_message)
+
     with patch("app.services.workflow_service.build_workflow") as mock_build:
-        mock_build.return_value.invoke.side_effect = RuntimeError(error_message)
+        mock_build.return_value.stream.side_effect = fail_after_partial_progress
 
         with pytest.raises(WorkflowInternalError, match="failed unexpectedly") as raised:
             execute_developer_task(project_id=project_id, request=request)
@@ -109,10 +122,12 @@ def test_workflow_error_is_rolled_back_and_persisted(project_workspace_root):
     try:
         execution = db.query(Execution).filter_by(project_id=project_id).one()
         assert execution.status == "failed"
-        assert execution.iteration_count == 0
+        assert execution.iteration_count == 3
         assert execution.last_error == raised.value.public_message
         assert error_message not in execution.last_error
         assert execution.result["failure"]["error_type"] == "RuntimeError"
+        assert execution.result["state"]["tool_calls"][0]["tool_name"] == "write_file"
+        assert execution.result["state"]["implementation_plan"][1]["status"] == "pending"
     finally:
         try:
             if execution is not None:
@@ -136,7 +151,7 @@ def test_provider_authentication_error_is_safe_and_persisted(project_workspace_r
     )
 
     with patch("app.services.workflow_service.build_workflow") as mock_build:
-        mock_build.return_value.invoke.side_effect = provider_error
+        mock_build.return_value.stream.side_effect = provider_error
         response = TestClient(app).post(
             f"/projects/{project.project_id}/tasks",
             json={"user_request": "Exercise provider error persistence."},

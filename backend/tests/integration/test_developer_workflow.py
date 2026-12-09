@@ -21,8 +21,16 @@ def make_state(workspace_path: Path):
         "current_task": "Fix the add function",
         "iteration_count": 0,
         "max_iterations": 10,
+        "max_repeated_actions": 2,
         "status": "running",
         "tool_calls": [],
+        "implementation_plan": [{
+            "task_id": "calculator-fix",
+            "description": "Fix and validate the calculator add function.",
+            "expected_output": "The calculator tests pass.",
+            "status": "pending",
+            "observations": [],
+        }],
     }
 
 
@@ -72,6 +80,11 @@ def test_developer_workflow_fixes_project(tmp_path):
             action="complete",
             reasoning="All tests pass after the fix.",
             message="The add function was fixed and all tests pass.",
+            task_updates=[{
+                "task_id": "calculator-fix",
+                "status": "completed",
+                "observation": "The test command passed after the fix.",
+            }],
         ),
     ]
 

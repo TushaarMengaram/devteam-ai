@@ -158,7 +158,7 @@ def test_task_execution_history_is_project_scoped(project_workspace_root):
     try:
         with patch("app.services.workflow_service.build_workflow") as build_workflow:
             workflow = build_workflow.return_value
-            workflow.invoke.return_value = workflow_result
+            workflow.stream.return_value = [workflow_result]
             task = client.post(
                 f"/projects/{project_id}/tasks",
                 json={
@@ -173,7 +173,7 @@ def test_task_execution_history_is_project_scoped(project_workspace_root):
         execution_id = task_data["execution_id"]
         assert task_data["project_id"] == project_id
         assert task_data["status"] == "completed"
-        workflow_state = workflow.invoke.call_args.args[0]
+        workflow_state = workflow.stream.call_args.args[0]
         assert workflow_state["workspace_path"] == str(
             project_workspace_root / project_id
         )

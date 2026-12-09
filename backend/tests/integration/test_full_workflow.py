@@ -96,6 +96,16 @@ def test_full_workflow_passes_shared_state_between_agents():
             "The implementation requirements and architecture are available."
         ),
         message="Task completed.",
+        implementation_plan=[{
+            "task_id": "todo-implementation",
+            "description": "Implement the todo application.",
+            "expected_output": "Working todo application and tests.",
+        }],
+        task_updates=[{
+            "task_id": "todo-implementation",
+            "status": "completed",
+            "observation": "Implementation and tests are ready for QA.",
+        }],
     )
 
     qa_decision = QADecision(
@@ -207,6 +217,7 @@ def test_full_workflow_passes_shared_state_between_agents():
                 "success": True,
                 "data": {
                     "status": "passed",
+                    "return_code": 0,
                     "total": 2,
                     "passed": 2,
                     "failed": 0,

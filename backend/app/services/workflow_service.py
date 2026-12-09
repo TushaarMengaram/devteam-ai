@@ -42,6 +42,7 @@ def execute_developer_task(
 
     db = SessionLocal()
     execution = None
+    workflow_state: dict[str, Any] = {}
 
     try:
         project = get_project_record(db, project_id)
@@ -68,12 +69,20 @@ def execute_developer_task(
             "iteration_count": 0,
             "qa_retry_count": 0,
             "max_iterations": request.max_iterations,
+            "max_repeated_actions": request.max_repeated_actions,
+            "repeated_action_count": 0,
             "status": WorkflowStatus.RUNNING.value,
             "tool_calls": [],
+            "implementation_plan": [],
+            "active_task_id": None,
             "execution_id": str(execution_id),
         }
+        workflow_state = initial_state
 
-        result = workflow.invoke(initial_state)
+        result = workflow_state
+        for snapshot in workflow.stream(initial_state, stream_mode="values"):
+            workflow_state = snapshot
+            result = snapshot
 
         update_execution(
             db,
@@ -105,13 +114,17 @@ def execute_developer_task(
                 db,
                 execution=execution,
                 status="failed",
-                iteration_count=execution.iteration_count,
+                iteration_count=workflow_state.get("iteration_count", 0),
                 last_error=task_error.public_message,
                 result={
                     "failure": {
                         "error_type": type(exc).__name__,
                         "message": task_error.public_message,
-                    }
+                    },
+                    "state": _sanitize_result(
+                        workflow_state,
+                        project.workspace_path,
+                    ),
                 },
             )
         except Exception as persistence_error:

@@ -54,6 +54,19 @@ def test_list_files_nonexistent_path(tmp_path: Path):
     assert result["tool_name"] == "list_files"
 
 
+def test_write_file_reports_existing_identical_content_as_unchanged(tmp_path: Path):
+    target = tmp_path / "calculator.py"
+    content = "def add(a, b):\n    return a + b\n"
+    target.write_text(content, encoding="utf-8")
+
+    result = write_file(str(tmp_path), "calculator.py", content)
+
+    assert result["success"] is True
+    assert result["data"]["unchanged"] is True
+    assert result["data"]["bytes_written"] == 0
+    assert target.read_text(encoding="utf-8") == content
+
+
 def test_list_files_rejects_path_traversal(tmp_path: Path):
     result = list_files(
         str(tmp_path),

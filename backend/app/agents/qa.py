@@ -1,6 +1,8 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.models.schemas import QADecision
+from app.llm.structured import structured_output
+from app.agents.context import bounded_json
 
 
 QA_SYSTEM_PROMPT = """
@@ -34,7 +36,7 @@ You are responsible for detecting and reporting them.
 
 class QAAgent:
     def __init__(self, llm):
-        self.llm = llm.with_structured_output(QADecision)
+        self.llm = structured_output(llm, QADecision, agent_name="QA")
 
     def evaluate(
         self,
@@ -45,8 +47,8 @@ class QAAgent:
             SystemMessage(content=QA_SYSTEM_PROMPT),
             HumanMessage(
                 content=(
-                    f"Test execution results:\n{test_results}\n\n"
-                    f"Requirements and acceptance criteria:\n{requirements}"
+                    f"Test execution results:\n{bounded_json(test_results, limit=9000)}\n\n"
+                    f"Requirements and acceptance criteria:\n{bounded_json(requirements, limit=5000)}"
                 )
             ),
         ]

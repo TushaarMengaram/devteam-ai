@@ -251,6 +251,16 @@ def write_file(
                 f"Path is a directory: {relative_path}",
             )
 
+        if target.is_file() and target.read_text(encoding="utf-8") == content:
+            return tool_success(
+                "write_file",
+                data={
+                    "path": relative_path,
+                    "bytes_written": 0,
+                    "unchanged": True,
+                },
+            )
+
         target.parent.mkdir(
             parents=True,
             exist_ok=True,
@@ -268,6 +278,7 @@ def write_file(
                 "bytes_written": len(
                     content.encode("utf-8")
                 ),
+                "unchanged": False,
             },
         )
 

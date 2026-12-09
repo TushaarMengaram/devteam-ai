@@ -1,5 +1,8 @@
 from unittest.mock import Mock
 
+import pytest
+from pydantic import ValidationError
+
 from app.agents.architect import ArchitectAgent
 from app.models.schemas import (
     ArchitectDecision,
@@ -116,3 +119,11 @@ def test_architect_can_request_clarification():
     assert result.action == "needs_clarification"
     assert result.architecture is None
     assert result.message is not None
+
+
+def test_architecture_ready_requires_architecture():
+    with pytest.raises(ValidationError, match="architecture is required"):
+        ArchitectDecision(
+            action="architecture_ready",
+            reasoning="The model omitted its architecture.",
+        )

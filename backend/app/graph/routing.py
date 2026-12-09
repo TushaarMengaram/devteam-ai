@@ -11,24 +11,36 @@ def route_after_developer(state: AgentState):
 
     if state.get("status") == "terminated":
         return "terminate"
+    if state.get("status") == "failed":
+        return "fail"
 
     action = decision.get("action")
 
     if action == "tool_call":
-        if state.get("last_error"):
-            return "fail"
-
         return "tool"
 
     if action == "complete":
+        if any(
+            task.get("status") != "completed"
+            for task in state.get("implementation_plan", [])
+        ):
+            return "continue"
         return "complete"
 
-    if action == "fail":
+    if action in ("fail", "needs_clarification"):
         return "fail"
 
     state["status"] = "failed"
     state["last_error"] = f"Unknown developer action: {action}"
     return "fail"
+
+
+def route_after_tool(state: AgentState):
+    if state.get("status") == "terminated":
+        return "terminate"
+    if state.get("status") == "failed":
+        return "fail"
+    return "developer"
 
 
 def route_after_qa(state: AgentState):
@@ -44,7 +56,10 @@ def route_after_qa(state: AgentState):
         state["last_error"] = "QA produced no result."
         return "fail"
 
-    if qa_result.get("status") == "passed":
+    if (
+        qa_result.get("status") == "passed"
+        and state.get("test_results", {}).get("status") == "passed"
+    ):
         return "complete"
 
     # QA failed, but the retry limit has not been reached.
@@ -64,6 +79,10 @@ def route_after_reviewer(state: AgentState):
     action = review_result.get("action")
 
     if action == "approved":
+        if state.get("qa_result", {}).get("status") != "passed":
+            state["status"] = "failed"
+            state["last_error"] = "Reviewer approval requires passing QA evidence."
+            return "fail"
         return "complete"
 
     if action == "changes_required":

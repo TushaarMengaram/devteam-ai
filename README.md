@@ -4,22 +4,29 @@ DevTeam AI is an agentic software development platform. The backend is built wit
 
 ## Backend setup
 
-1. Copy `.env.example` to the repository root as `.env`. Set `POSTGRES_PASSWORD` and the matching password in `DATABASE_URL`. Set `OPENAI_API_KEY` from your OpenAI API project to enable live agent runs. The key is read only by the backend and is never sent to the frontend.
-2. Start PostgreSQL with `docker compose up -d postgres`.
-3. From `backend/`, install the locked dependencies and apply migrations:
+1. Install [Ollama for Windows](https://ollama.com/download/windows), then copy `.env.example` to the repository root as `.env`. Set `POSTGRES_PASSWORD` and the matching password in `DATABASE_URL`. The default local model does not require an API key.
+2. Pull the default model once in PowerShell:
+
+   ```powershell
+   ollama pull qwen2.5-coder:3b
+   ```
+3. Start PostgreSQL with `docker compose up -d postgres`.
+4. From `backend/`, install the locked dependencies and apply migrations:
 
    ```powershell
    uv sync
    uv run alembic upgrade head
    ```
 
-4. Start the API from `backend/`:
+5. Start the API from `backend/`:
 
    ```powershell
    uv run uvicorn app.main:app --reload
    ```
 
-The backend reads the repository-root `.env` regardless of its startup working directory. `MODEL_PROVIDER` defaults to `openai`, and `OPENAI_MODEL` defaults to `gpt-6.1-terra`; all five agents use this shared setting through LangChain's Responses API and structured output support. Change `OPENAI_MODEL` to a model enabled for your API project. ChatGPT subscriptions do not provide API credentials or guarantee access to API models. The backend can start without an API key for project and workspace features; task submission returns an actionable configuration error until one is configured.
+The backend reads the repository-root `.env` regardless of its startup working directory. All five agents use the centralized LangChain model factory and Pydantic structured output. By default, `LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://localhost:11434`, and `OLLAMA_MODEL=qwen2.5-coder:3b`. Startup does not contact Ollama or download models. If Ollama is stopped or the model is missing, task execution reports an actionable error; start Ollama with `ollama serve` or pull the model as shown above. CPU-friendly defaults use a 4K context, 2048 output tokens, and a 180-second request timeout. Larger models or contexts use more memory and may run slowly on CPU-only laptops.
+
+To use OpenAI instead, set `LLM_PROVIDER=openai`, set `OPENAI_MODEL` to a model enabled for your API project, and configure `OPENAI_API_KEY`. The OpenAI key is read only by the backend and is never sent to the frontend. `MODEL_PROVIDER` is accepted as a legacy alias. OpenAI is never selected automatically if the configured provider fails.
 
 The default project workspace root is `workspace/generated_projects/` at the repository root. Set `PROJECT_WORKSPACE_ROOT` to use another server-managed root. Clients cannot choose workspace paths.
 

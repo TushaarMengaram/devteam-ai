@@ -2,10 +2,11 @@ from app.llm.config import Settings
 
 
 def test_default_settings():
-    settings = Settings()
+    settings = Settings(_env_file=None)
 
-    assert settings.model_provider == "openai"
+    assert settings.model_provider == "ollama"
     assert settings.model_name == "gpt-6.1-terra"
+    assert settings.ollama_model == "qwen2.5-coder:3b"
 
 def test_custom_settings():
     settings = Settings(

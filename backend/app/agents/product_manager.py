@@ -1,6 +1,8 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.models.schemas import PMDecision
+from app.llm.structured import structured_output
+from app.agents.context import safe_context_value
 
 
 PM_SYSTEM_PROMPT = """
@@ -36,18 +38,28 @@ return:
 action = "needs_clarification"
 
 Keep requirements concrete and testable.
+
+Return exactly one structured PMDecision object. Always include the keys
+action, reasoning, requirements, and message. For requirements_ready, requirements
+must be a complete object containing summary, functional_requirements,
+non_functional_requirements, acceptance_criteria, assumptions, and open_questions.
+Every list key is required; use [] when its list has no entries. Every requirement
+and acceptance criterion must include both id and description. Never set
+requirements to null or omit it when action is requirements_ready. For
+needs_clarification, set requirements to null and provide the clarification in
+message. Do not omit fields or return prose outside the structured object.
 """
 
 
 class ProductManagerAgent:
     def __init__(self, llm):
-        self.llm = llm.with_structured_output(PMDecision)
+        self.llm = structured_output(llm, PMDecision, agent_name="Product Manager")
 
     def analyze(self, user_request: str) -> PMDecision:
         messages = [
             SystemMessage(content=PM_SYSTEM_PROMPT),
             HumanMessage(
-                content=f"User software request:\n\n{user_request}"
+                content=f"User software request:\n\n{safe_context_value(user_request)}"
             ),
         ]
 

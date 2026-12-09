@@ -74,6 +74,10 @@ def run_tests(
             "return_code": return_code,
             "stdout": stdout,
             "stderr": stderr,
-            "failures": stderr if failed > 0 else "",
+            "failures": (
+                "\n".join(part for part in (stdout, stderr) if part).strip()
+                if return_code != 0
+                else ""
+            ),
         },
     )

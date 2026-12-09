@@ -1,6 +1,8 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.models.schemas import ArchitectDecision
+from app.llm.structured import structured_output
+from app.agents.context import bounded_json
 
 
 ARCHITECT_SYSTEM_PROMPT = """
@@ -37,7 +39,7 @@ Base your architecture on the supplied requirements.
 
 class ArchitectAgent:
     def __init__(self, llm):
-        self.llm = llm.with_structured_output(ArchitectDecision)
+        self.llm = structured_output(llm, ArchitectDecision, agent_name="Architect")
 
     def design(
         self,
@@ -48,7 +50,7 @@ class ArchitectAgent:
             HumanMessage(
                 content=(
                     "Structured software requirements:\n\n"
-                    f"{requirements}"
+                    f"{bounded_json(requirements, limit=7000)}"
                 )
             ),
         ]
